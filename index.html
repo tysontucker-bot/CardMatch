@@ -1066,17 +1066,11 @@ function renderSettings() {
       <p class="meta" id="syncmsg">${syncOn() ? syncLabel() : ""}</p>
       <p class="meta">The token is saved only on this device. It is never put in the app's files, the data repo, or backups. When it expires, make a new one the same way.</p>
     </div>
-    <div class="panel stack"><h3>📊 The Parachute</h3>
-      <p class="meta">Finished sessions are sent to The Parachute's Google Sheet. The link and key are saved only on this device, never in the app's files. Leave them blank to turn this off; sessions wait on this device until both are filled in.</p>
-      <div><label class="f" for="pcu">Web app link</label><input id="pcu" type="text" data-pc="1" value="${esc(pcCfg().url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div><label class="f" for="pck">Key</label><input id="pck" type="password" data-pc="1" value="${esc(pcCfg().key)}" autocomplete="off" placeholder="Same as KEY in The Parachute's Code.gs"></div>
-      ${Object.keys(pcRead()).length ? `<p class="meta">${Object.keys(pcRead()).length} session${Object.keys(pcRead()).length === 1 ? " is" : "s are"} waiting to be sent.</p>` : ""}</div>
     <div class="panel stack"><h3>Backup and sharing</h3>
       <p class="meta">Everything is saved on this iPad. Export a backup file to keep it safe, or import it on your aide's iPad. Importing adds students and sessions without deleting anything.</p>
       <div class="row"><button class="btn primary" data-a="export">Export backup</button><label class="btn" style="display:inline-flex;align-items:center">Import backup<input type="file" accept=".json,application/json" id="imp" hidden></label></div></div>
   </div>`;
-  app.oninput = e => { if (e.target.dataset.pc) { pcCfgSave(document.getElementById("pcu").value, document.getElementById("pck").value); if (e.type === "change") pcSend(); }
-    if (e.target.dataset.s) { s.sync[e.target.dataset.s] = e.target.value.trim(); saveLocal(); } if (e.target.id === "gk") { s.gsKey = e.target.value; persist(); for (const k in symCache) delete symCache[k]; } if (e.target.dataset.b) { s[e.target.dataset.b] = e.target.checked; persist(); } };
+  app.oninput = e => { if (e.target.dataset.s) { s.sync[e.target.dataset.s] = e.target.value.trim(); saveLocal(); } if (e.target.id === "gk") { s.gsKey = e.target.value; persist(); for (const k in symCache) delete symCache[k]; } if (e.target.dataset.b) { s[e.target.dataset.b] = e.target.checked; persist(); } };
   app.onchange = async e => {
     app.oninput(e);
     if (e.target.id === "imp" && e.target.files[0]) {
@@ -1511,15 +1505,8 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 
 /* ---------- The Parachute: send each finished session to its Google Sheet ----------
    Waits on this device if the internet drops, and sends when it's back. */
-/* The web-app link and key are entered in Settings and kept only on this device (never in these files,
-   which are public on GitHub Pages). The key must match KEY in The Parachute's Code.gs. */
-const PC_CFG = "cardmatch:parachute-cfg";
-function pcCfg() {
-  let v = {}; try { v = JSON.parse(localStorage.getItem(PC_CFG) || "{}") || {}; } catch {}
-  const url = String(v.url || "").trim();
-  return { url: /^https:\/\/script\.google\.com\/.+\/exec$/.test(url) ? url : "", key: String(v.key || "").trim() };
-}
-function pcCfgSave(url, key) { try { localStorage.setItem(PC_CFG, JSON.stringify({ url: String(url || "").trim(), key: String(key || "").trim() })); } catch {} }
+const PC_ENDPOINT = "https://script.google.com/macros/s/AKfycbz3MkE3Ev39aRMZK9lkbcgRvSjt1HKmcz75D-PAJa-YOL0qQvZnkIs-2yK8IxQj3bs/exec";
+const PC_KEY = "skhqdkxwzat0zmt2qg"; // must match KEY in The Parachute's Code.gs
 const PC_BOX = "cardmatch:parachute-outbox";
 /* Sessions wait here until the teacher leaves the summary screen (or 10 minutes pass), so "I prompted" ticked
    on the summary goes out with the session instead of after it. */
@@ -1548,12 +1535,11 @@ function pcQueue(st, P, entry) {
   pcSend();
 }
 async function pcSend() {
-  const { url, key } = pcCfg();
-  if (pcBusy || !url || !key) return; pcBusy = true; clearTimeout(pcTimer);
+  if (pcBusy) return; pcBusy = true; clearTimeout(pcTimer);
   try {
     for (const [sid, body] of Object.entries(pcRead())) {
       if (heldIds.has(sid)) continue;
-      const res = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, key }) });
+      const res = await fetch(PC_ENDPOINT, { method: "POST", body: JSON.stringify({ ...body, key: PC_KEY }) });
       const data = JSON.parse(await res.text());
       if (!data.ok && data.error !== "bad-data") throw new Error(data.error || "error");
       const box = pcRead(); delete box[sid]; pcWrite(box);

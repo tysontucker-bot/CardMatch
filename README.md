@@ -46,6 +46,6 @@ powershell -File build-photo-index.ps1
 
 ## The Parachute and Data Hub
 
-Finished sessions can be sent to The Parachute's Google Sheet. Enter its web-app link and key in **⚙️ Settings → The Parachute** on each device. They are saved only on that device, not in these files (this repo is public). If a key was ever committed here, change `KEY` in The Parachute's `Code.gs` and enter the new one in Settings.
+Finished sessions are sent to The Parachute's Google Sheet automatically, with no setup on the iPad. The web-app link (`PC_ENDPOINT`) and key (`PC_KEY`) are near the bottom of `index.html`, and the key must match `KEY` in The Parachute's `Code.gs`. A session waits on the device if the internet is down and is sent when it's back.
 
 ARASAAC pictograms: Sergio Palao, ARASAAC (arasaac.org), Government of Aragón, CC BY-NC-SA.
