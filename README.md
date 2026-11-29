@@ -32,6 +32,20 @@ On the iPad: open it in Safari, **Share → Add to Home Screen**, and use Guided
 
 ## Updating
 
-Replace `index.html` and change `cardmatch-v1` in `sw.js` to `cardmatch-v2` so iPads pick up the new version.
+Replace `index.html` and bump the version number in `sw.js` (for example `cardmatch-v11` to `cardmatch-v12`) so iPads clean out the old cache. The app files are fetched from the network first, so updates show up as soon as the iPad is online.
+
+## Pictures from the photo library
+
+`photos/index.json` lists which photos belong to each word. After adding or renaming photos, rebuild it:
+
+```powershell
+powershell -File build-photo-index.ps1
+```
+
+`apple.jpg`, `apple-2.jpg` and `apple-3.jpg` are all filed under "apple".
+
+## The Parachute and Data Hub
+
+Finished sessions can be sent to The Parachute's Google Sheet. Enter its web-app link and key in **⚙️ Settings → The Parachute** on each device. They are saved only on that device, not in these files (this repo is public). If a key was ever committed here, change `KEY` in The Parachute's `Code.gs` and enter the new one in Settings.
 
 ARASAAC pictograms: Sergio Palao, ARASAAC (arasaac.org), Government of Aragón, CC BY-NC-SA.
