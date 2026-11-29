@@ -183,6 +183,32 @@ body.playing{user-select:none;-webkit-user-select:none;-webkit-touch-callout:non
 .rfe{font-size:1.8rem}
 .dim{opacity:.55}
 @media (prefers-reduced-motion:reduce){.shake{animation:none}}
+/* ---- prompts ---- */
+:root{--pr:#E8710A}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--pr:#FFB84D}}
+.card.pp{transition:transform .08s,scale .4s,translate .4s,filter .4s,opacity .4s,box-shadow .4s,border-color .4s,background-color .4s}
+.pp-layer{position:fixed;inset:0;pointer-events:none;z-index:30}
+.pp-pt{position:fixed}
+.pp-bob{animation:pp-bob 1s ease-in-out infinite}
+.pp-spot{position:fixed;inset:0;animation:pp-fade .5s ease}
+.pp-tap{position:fixed;width:0;height:0}
+.pp-ring{position:absolute;left:-45px;top:-45px;width:90px;height:90px;border-radius:50%;border:5px solid var(--pr);animation:pp-ring 1.3s ease-out infinite}
+.pp-fg{position:absolute;left:-30px;top:-8px;font-size:64px;line-height:1;animation:pp-tapf 1.3s ease-in-out infinite}
+.pp-draw{animation:pp-draw .8s ease forwards}
+@keyframes pp-pulse{0%,100%{scale:var(--sb,1)}50%{scale:var(--sp,1.12)}}
+@keyframes pp-wiggle{0%,100%{rotate:calc(var(--r0,0deg) - var(--wa,4deg))}50%{rotate:calc(var(--r0,0deg) + var(--wa,4deg))}}
+@keyframes pp-flash{0%,100%{background-color:var(--surface)}50%{background-color:color-mix(in srgb,var(--pr) 45%,var(--surface))}}
+@keyframes pp-fadein{from{opacity:0}to{opacity:1}}
+@keyframes pp-fade{from{opacity:0}to{opacity:1}}
+@keyframes pp-bob{0%,100%{translate:0 0}50%{translate:0 var(--bob,-10px)}}
+@keyframes pp-ring{0%{scale:.3;opacity:.9}100%{scale:1.5;opacity:0}}
+@keyframes pp-tapf{0%,100%{translate:0 16px}40%{translate:0 0}}
+@keyframes pp-draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){
+  .card.pp{transition:none}
+  .pp-bob,.pp-spot,.pp-fg,.pp-draw{animation:none}
+  .pp-ring{animation:none;scale:1;opacity:.85}
+}
 </style>
 </head>
 <body>
@@ -517,7 +543,7 @@ function renderHome() {
     if (a === "editst") { S.modal = { kind: "student", st: clone(st) }; render(); }
     if (a === "reinf") { S.rfDraft = rfCfg(st); S.view = "reinf"; render(); }
     if (a === "progress") { S.view = "progress"; render(); }
-    if (a === "newprog") { S.prog = { id: uid(), name: "", rel: "picture-picture", targets: "", array: 3, trials: 10, order: "random", rules: { differentInitial: true, uniqueInitials: true, sameLength: false }, errorMode: "retry", sayTarget: true, spacing: "auto", pics: {}, crit: 80, critSessions: 3, mastered: [] }; S.progNew = true; S.view = "program"; render(); }
+    if (a === "newprog") { S.prog = { id: uid(), name: "", rel: "picture-picture", targets: "", array: 3, trials: 10, order: "random", rules: { differentInitial: true, uniqueInitials: true, sameLength: false }, errorMode: "retry", sayTarget: true, spacing: "auto", pics: {}, crit: 80, critSessions: 3, mastered: [], prompts: { on: [], str: {}, timing: "immediate", delay: 3 } }; S.progNew = true; S.view = "program"; render(); }
     if (a === "editprog") { S.prog = clone(st.programs.find(p => p.id === b.dataset.p)); S.progNew = false; S.view = "program"; render(); }
     if (a === "delprog") { const p = st.programs.find(x => x.id === b.dataset.p); if (await uiConfirm(`Delete “${p.name}”? Its data stays in Progress.`, "Delete")) { st.programs = st.programs.filter(x => x.id !== p.id); (st.deletedProgs = st.deletedProgs || {})[p.id] = Date.now(); persist(); render(); } }
     if (a === "copyprog") { S.modal = { kind: "copy", pid: b.dataset.p, sel: new Set() }; render(); }
@@ -581,6 +607,19 @@ function renderProgram() {
       <div class="tgt">${picTerms.map(t => `<button class="tcard" data-a="pic" data-t="${esc(t)}" style="cursor:pointer"><div class="pic" data-pt="${esc(t)}">…</div><div style="font-weight:700;margin-top:4px">${esc(t)}</div></button>`).join("")}</div>
       ${S.picFor ? `<div class="panel"><div class="row" style="justify-content:space-between"><strong>Pictures for “${esc(S.picFor)}”</strong><div class="row"><input id="psrch" type="text" value="${esc(S.picQuery || S.picFor)}" style="max-width:14em" aria-label="Search"><button class="btn" data-a="psearch">Search</button><button class="btn quiet" data-a="pnone">No picture</button></div></div><div class="picres" id="picres">Searching…</div></div>` : ""}
     </div>`; };
+  // prompts: built like the reinforcement picker, with a strength slider where it makes sense
+  const promptsHTML = () => {
+    const pc = prCfg(p);
+    const note = pc.timing === "delay" ? "If the student answers before the wait is over, the prompt never appears and the trial counts as independent." : pc.timing === "wrong" ? "Nothing shows on the first try. The prompt appears after a wrong answer." : "Prompts show as soon as the choices appear.";
+    return `<div class="panel stack"><h3>Prompts</h3>
+      <p class="meta">Check any prompts to use when a student needs help. Prompted trials don't count toward mastery, and they show as open dots on the graph. With Reduce Motion on, moving prompts are shown still.</p>
+      ${PR_GROUPS.map(([group, list]) => `<div><label class="f">${group}</label><div class="rfpick">${list.map(([id, emo, title, desc, label]) => { const on = pc.on.includes(id), v = prStr(pc, id);
+        return `<div class="rfopt ${on ? "" : "dim"}" style="flex-wrap:wrap"><label class="toggle"><input type="checkbox" data-pp="${id}" ${on ? "checked" : ""}> <span class="rfe" aria-hidden="true">${emo}</span> <span><strong>${title}</strong><span class="meta" style="display:block">${esc(desc)}</span></span></label>
+          <div class="row" style="gap:8px">${label ? `<span class="meta">${label}</span><input type="range" min="1" max="5" step="1" value="${v}" data-ps="${id}" aria-label="${title}: ${label}" style="width:130px;min-height:44px;accent-color:var(--accent)"><output id="pv-${id}" class="meta" style="min-width:5.5em">${prStrLabel(id, v)}</output>` : ""}<button class="btn quiet" data-a="ptry" data-id="${id}">Try it</button></div></div>`; }).join("")}</div></div>`).join("")}
+      <div><label class="f">When a prompt appears</label><div class="seg">${[["immediate", "Immediately"], ["delay", "After a delay"], ["wrong", "Only after a wrong answer"]].map(([k, t]) => `<button data-a="ptime" data-v="${k}" class="${pc.timing === k ? "on" : ""}">${t}</button>`).join("")}</div>
+        ${pc.timing === "delay" ? `<div class="row" style="margin-top:8px"><label class="f" style="margin:0" for="pdelay">Wait</label><select id="pdelay" data-pd="1" style="max-width:9em">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${pc.delay === n ? "selected" : ""}>${n} second${n === 1 ? "" : "s"}</option>`).join("")}</select></div>` : ""}
+        <p class="meta" style="margin-top:4px">${note}${pc.on.includes("late") && pc.timing === "wrong" ? " Late distractors start with the trial, so they are skipped with this timing." : ""}</p></div></div>`;
+  };
   const fillPics = () => {
     for (const t of picTermsNow()) picFor(p, t).then(u => { const el = app.querySelector(`[data-pt="${CSS.escape(t)}"]`); if (el) el.innerHTML = u ? `<img src="${esc(u)}" alt="">` : `<span class="meta">No picture</span>`; });
     if (S.picFor) searchSymbols(S.picQuery || S.picFor).then(r => { const el = document.getElementById("picres"); if (!el) return; el.innerHTML = r.length ? r.map(x => `<button class="${p.pics[S.picFor] === x.url ? "on" : ""}" data-a="pchoose" data-u="${esc(x.url)}"><img src="${esc(x.url)}" alt=""></button>`).join("") : `<span class="meta">${r.failed ? "Couldn't reach the picture search. Check your internet connection." : "Nothing found. Try another word, or check Settings."}</span>`; });
@@ -613,10 +652,14 @@ function renderProgram() {
       <div><label class="f">Mastery</label><div class="row"><input type="number" min="50" max="100" data-k="crit" value="${p.crit}" style="max-width:6em" aria-label="Percent"><span>% correct on a target in</span><input type="number" min="1" max="10" data-k="critSessions" value="${p.critSessions}" style="max-width:5em" aria-label="Sessions"><span>sessions in a row</span></div>
         <label class="toggle" style="margin-top:6px"><input type="checkbox" data-b="includeMastered" ${p.includeMastered ? "checked" : ""}> Keep practicing mastered targets</label></div>
     </div>
+    ${!youScore(p) ? promptsHTML() : ""}
     <div id="picwrap" class="stack">${picsHTML()}</div>
   </div>`;
   fillPics();
-  app.oninput = e => { const t = e.target, k = t.dataset.k; if (k) { p[k] = ["trials", "crit", "critSessions"].includes(k) ? +t.value : t.value; if (k === "rel") render(); } if (t.dataset.r) p.rules[t.dataset.r] = t.checked; if (t.dataset.b) p[t.dataset.b] = t.checked; if (t.id === "psrch") S.picQuery = t.value; };
+  app.oninput = e => { const t = e.target, k = t.dataset.k; if (k) { p[k] = ["trials", "crit", "critSessions"].includes(k) ? +t.value : t.value; if (k === "rel") render(); } if (t.dataset.r) p.rules[t.dataset.r] = t.checked; if (t.dataset.b) p[t.dataset.b] = t.checked; if (t.id === "psrch") S.picQuery = t.value;
+    if (t.dataset.pp) { const pr = prEdit(p), set = new Set(pr.on); t.checked ? set.add(t.dataset.pp) : set.delete(t.dataset.pp); pr.on = PR_IDS.filter(x => set.has(x)); t.closest(".rfopt").classList.toggle("dim", !t.checked); }
+    if (t.dataset.ps) { prEdit(p).str[t.dataset.ps] = +t.value; const o = document.getElementById("pv-" + t.dataset.ps); if (o) o.textContent = prStrLabel(t.dataset.ps, +t.value); }
+    if (t.dataset.pd) prEdit(p).delay = +t.value; };
   app.onchange = e => { app.oninput(e); if (e.target.id === "pg") { S.picFor = null; document.getElementById("picwrap").innerHTML = picsHTML(); fillPics(); } };
   app.onclick = async e => {
     const b = e.target.closest("[data-a]"); if (!b) return;
@@ -625,6 +668,8 @@ function renderProgram() {
     if (a === "arr") { p.array = +b.dataset.n; render(); }
     if (a === "err") { p.errorMode = b.dataset.v; render(); }
     if (a === "sp") { p.spacing = b.dataset.v; render(); }
+    if (a === "ptime") { prEdit(p).timing = b.dataset.v; render(); }
+    if (a === "ptry") prPreview(b.dataset.id, p);
     if (a === "pic") { S.picFor = b.dataset.t; S.picQuery = b.dataset.t; render(); }
     if (a === "psearch") { delete symCache[DB.settings.source + ":" + String(S.picQuery).toLowerCase()]; render(); }
     if (a === "pchoose") { p.pics[S.picFor] = b.dataset.u; S.picFor = null; render(); }
@@ -696,6 +741,14 @@ async function renderPlay() {
   wireLock();
   const rs = document.getElementById("resay"); if (rs) rs.onclick = () => speak(say);
   if (ty === "listener") { if (p.sayTarget && settings.read && !P.said) { P.said = true; speak(say); } }
+  // prompts for this card set: shown right away, after a delay, or after a wrong answer (see makePrompter)
+  const pcfg = prCfg(p); let prompter = null;
+  if (pcfg.on.length) {
+    const boxEl = document.getElementById("choices"), ci = T.choices.findIndex(c => c.v === T.correct), cEl = boxEl.querySelector(`[data-c="${ci}"]`);
+    if (cEl) prompter = makePrompter(boxEl, pcfg, { correct: cEl, sample: ty === "listener" ? null : app.querySelector(".sample .card.big"), onShow: () => { const r = P.res[P.idx]; if (r && r.pr) r.ps = 1; } });
+  }
+  // what gets saved with the trial: the prompts, their timing, whether one was showing at the first touch (pa) and whether one showed at all (ps)
+  const prInfo = () => prompter ? { pr: pcfg.on.join(","), pt: prTiming(pcfg), pa: prompter.isShowing() ? 1 : 0, ps: prompter.isShowing() || prompter.everShown() ? 1 : 0 } : {};
   const sayMatch = () => speak(rel.s === "picture" ? `Match. ${T.sampleBase}` : rel.s === "quantity" ? "Match." : `Match. ${T.sample}`);
   if (ty !== "listener" && observeNow) {
     // observing response: the student touches the sample, then the choices appear
@@ -706,13 +759,15 @@ async function renderPlay() {
         if (P.seen[P.idx]) return; P.seen[P.idx] = true;
         sc.classList.remove("tapme"); sc.removeAttribute("role"); sc.removeAttribute("tabindex");
         document.getElementById("choices").classList.remove("waiting");
+        if (prompter) prompter.start();
         if (p.sayTarget && settings.read) { P.said = true; sayMatch(); }
       };
       sc.onclick = reveal; sc.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(); } };
     }
   }
   else if (ty !== "listener" && p.sayTarget && settings.read && !P.said) { P.said = true; sayMatch(); }
-  if (p.spacing === "messy") placeMessy(document.getElementById("choices"));
+  const kick = () => { if (prompter && !observeNow) prompter.start(); };
+  if (p.spacing === "messy") placeMessy(document.getElementById("choices"), kick); else kick();
   let locked = false;
   document.getElementById("choices").onkeydown = e => { const c = e.target.closest("[data-c]"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); c.click(); } };
   document.getElementById("choices").onclick = e => {
@@ -720,11 +775,13 @@ async function renderPlay() {
     const ch = T.choices[+c.dataset.c];
     if (ch.v === T.correct) {
       locked = true; c.classList.add("ok"); chime();
-      if (P.res.length === P.idx) P.res.push({ t: T.target, c: !P.wrong[P.idx], e: errorless });
+      if (P.res.length === P.idx) P.res.push(Object.assign({ t: T.target, c: !P.wrong[P.idx], e: errorless }, prInfo()));
+      if (prompter) prompter.stop();
       next(P, { errorless });
     } else {
       P.wrong[P.idx]++;
-      if (P.res.length === P.idx) P.res.push({ t: T.target, c: false, e: errorless, pk: String(ch.base || ch.v) });
+      if (P.res.length === P.idx) P.res.push(Object.assign({ t: T.target, c: false, e: errorless, pk: String(ch.base || ch.v) }, prInfo()));
+      if (prompter && pcfg.timing === "wrong") prompter.show();
       c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake");
       if (p.errorMode === "show") { locked = true; c.classList.add("no"); const right = [...document.querySelectorAll("[data-c]")].find(x => T.choices[+x.dataset.c].v === T.correct); if (right) right.classList.add("hint"); setTimeout(() => next(P, { errorless, noReinf: true }), 1600); }
       else c.classList.add("no");
@@ -732,11 +789,12 @@ async function renderPlay() {
   };
 }
 /* messy array: random, non-overlapping spots with a slight random turn; new spots every trial */
-function placeMessy(box) {
+function placeMessy(box, done) {
   if (!box) return;
   const cards = [...box.querySelectorAll(".card")];
+  let told = false; const tell = () => { if (!told) { told = true; if (done) done(); } };
   const place = () => {
-    const W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
+    const W = box.clientWidth, H = box.clientHeight; if (!W || !H) { tell(); return; }
     // size each card with its turn included, so turned corners never touch
     const items = cards.map(c => {
       c.style.rotate = "0deg";
@@ -768,12 +826,235 @@ function placeMessy(box) {
       q.c.style.rotate = q.deg.toFixed(1) + "deg";
     }
     box.classList.remove("placing");
+    tell();
   };
   requestAnimationFrame(place);
   // re-place if the iPad turns
   const onResize = () => { if (!document.body.contains(box)) { removeEventListener("resize", onResize); return; } place(); };
   addEventListener("resize", onResize);
 }
+/* ---------- prompts: help shown on the student's screen when they need it ----------
+   A card set can check any of these. They show right away, after a delay, or only after a wrong answer.
+   A trial counts as prompted when a prompt was on screen at the student's first touch. */
+const PR_GROUPS = [
+  ["On the correct card", [
+    ["pulse", "💓", "Pulse", "The correct card gently grows and shrinks.", "Size"],
+    ["bigger", "🔍", "Bigger", "The correct card is larger than the others.", "Size"],
+    ["border", "🟧", "Color border", "A bright colored border around the correct card.", "Thickness"],
+    ["glow", "🌟", "Glow", "A soft glow around the correct card.", "Size"],
+    ["wiggle", "〰️", "Wiggle", "The correct card rocks side to side.", "Amount"],
+    ["flash", "⚡", "Flash", "The correct card slowly blinks bright.", "Speed"]]],
+  ["On the wrong cards", [
+    ["dim", "🌑", "Dim", "The wrong cards fade out.", "Amount"],
+    ["gray", "⬜", "Gray out", "The wrong cards lose their color.", "Amount"],
+    ["shrink", "🔽", "Shrink", "The wrong cards get smaller.", "Amount"],
+    ["blur", "🌫️", "Blur", "The wrong cards go out of focus.", "Amount"],
+    ["late", "⏳", "Late distractors", "The wrong cards stay hidden for a few seconds, then appear. This starts with the trial, whatever the timing below.", "Seconds hidden"]]],
+  ["Position", [
+    ["closer", "↕️", "Closer", "The correct card moves toward the sample.", "Distance"],
+    ["separated", "↔️", "Separated", "The wrong cards move away from the correct card.", "Distance"]]],
+  ["Pointing", [
+    ["hand", "👆", "Hand", "A pointing hand next to the correct card.", "Size"],
+    ["arrow", "⬇️", "Arrow", "An arrow pointing at the correct card.", "Size"],
+    ["spotlight", "🔦", "Spotlight", "The screen darkens except around the correct card.", "Darkness"],
+    ["circle", "⭕", "Circle", "A circle is drawn around the correct card.", "Thickness"]]],
+  ["Model", [
+    ["ghost", "👻", "Ghost card", "A faint copy of the sample card slides to the correct card.", "Speed"],
+    ["modeltap", "🖐️", "Model tap", "A finger taps the correct card.", ""]]]
+];
+const PR_IDS = PR_GROUPS.flatMap(g => g[1].map(x => x[0]));
+const prStr = (cfg, id) => { const v = Math.round(+((cfg.str || {})[id])); return v >= 1 && v <= 5 ? v : 3; };
+const prStrLabel = (id, v) => id === "late" ? `${v} second${v === 1 ? "" : "s"}` : `${v} of 5`;
+function prCfg(p) {
+  const c = Object.assign({ on: [], str: {}, timing: "immediate", delay: 3 }, (p && p.prompts) || {});
+  c.on = PR_IDS.filter(id => (c.on || []).includes(id));
+  c.str = c.str || {};
+  c.delay = Math.max(1, Math.min(10, Math.round(+c.delay) || 3));
+  if (!["immediate", "delay", "wrong"].includes(c.timing)) c.timing = "immediate";
+  return c;
+}
+const prEdit = p => (p.prompts = prCfg(p));
+const prTiming = c => c.timing === "delay" ? "d" + c.delay : c.timing === "wrong" ? "w" : "i";
+const prWhen = t => t === "w" ? "after a wrong answer" : t === "i" ? "immediately" : t && t[0] === "d" ? `after ${t.slice(1)} sec` : "";
+
+/* box: the row of choice cards. opts: { correct, sample (or null), layer, onShow } */
+function makePrompter(box, cfg, opts) {
+  const late = cfg.on.includes("late"), timed = new Set(cfg.on.filter(id => id !== "late"));
+  const cards = [...box.querySelectorAll(".card")], correct = opts.correct, wrongs = cards.filter(c => c !== correct);
+  const st = { started: false, shown: false, ever: false, late: false, stopped: false };
+  const timers = [], placers = [], undo = [], anims = [];
+  const S = id => prStr(cfg, id);
+  const calm = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const lay = document.createElement("div"); lay.className = "pp-layer"; lay.setAttribute("aria-hidden", "true");
+  const alive = () => !st.stopped && document.body.contains(box);
+  const later = (fn, ms) => { timers.push(setTimeout(() => { if (!alive()) { stop(); return; } fn(); }, ms)); };
+  const setS = (el, prop, val) => { const old = el.style[prop]; el.style[prop] = val; undo.push(() => { el.style[prop] = old; }); };
+  const setV = (el, name, val) => { el.style.setProperty(name, val); undo.push(() => el.style.removeProperty(name)); };
+  const rect = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  const nudge = (c, dx, dy) => [Math.max(8 - c.l, Math.min(innerWidth - 8 - c.r, dx)), Math.max(8 - c.t, Math.min(innerHeight - 8 - c.b, dy))];
+  const onResize = () => { if (!alive()) { stop(); return; } placers.forEach(f => f(false)); };
+
+  function revealLate() {
+    st.late = false;
+    wrongs.forEach(w => { w.style.visibility = ""; w.style.pointerEvents = ""; if (!calm()) setS(w, "animation", "pp-fadein .5s ease"); });
+  }
+  function show() {
+    if (st.shown || st.stopped || !timed.size) return;
+    st.shown = true; st.ever = true;
+    const move = !calm();
+    cards.forEach(c => c.classList.add("pp"));
+    const cc = rect(correct), sc = opts.sample ? rect(opts.sample) : null, wr = wrongs.map(w => ({ el: w, c: rect(w) }));
+    // on the correct card
+    let base = timed.has("bigger") ? 1 + 0.1 * S("bigger") : 1;
+    const anim = [];
+    if (timed.has("pulse")) {
+      const amp = 0.04 + 0.04 * S("pulse");
+      if (move) { setV(correct, "--sb", String(base)); setV(correct, "--sp", String(base + amp)); anim.push("pp-pulse 1.3s ease-in-out infinite"); }
+      else base += amp;
+    }
+    if (!(timed.has("pulse") && move) && base !== 1) setS(correct, "scale", String(base));
+    const shadow = [];
+    if (timed.has("border")) { shadow.push(`0 0 0 ${2 + 2 * S("border")}px var(--pr)`); setS(correct, "borderColor", "var(--pr)"); }
+    if (timed.has("glow")) shadow.push(`0 0 ${12 + 8 * S("glow")}px ${2 + 2 * S("glow")}px color-mix(in srgb, var(--pr) 75%, transparent)`);
+    if (shadow.length) setS(correct, "boxShadow", shadow.join(", "));
+    if (timed.has("wiggle")) {
+      const wa = 1.5 + 1.5 * S("wiggle"), r0 = parseFloat(correct.style.rotate) || 0;
+      if (move) { setV(correct, "--r0", r0 + "deg"); setV(correct, "--wa", wa + "deg"); anim.push("pp-wiggle .7s ease-in-out infinite"); }
+      else setS(correct, "rotate", (r0 + wa) + "deg");
+    }
+    if (timed.has("flash")) {
+      // never faster than about one blink a second
+      if (move) anim.push(`pp-flash ${(2 - 0.2 * S("flash")).toFixed(2)}s ease-in-out infinite`);
+      else setS(correct, "backgroundColor", "color-mix(in srgb, var(--pr) 35%, var(--surface))");
+    }
+    if (anim.length) setS(correct, "animation", anim.join(", "));
+    // on the wrong cards
+    for (const { el } of wr) {
+      const f = [];
+      if (timed.has("dim")) f.push(`opacity(${(1 - 0.12 * S("dim")).toFixed(2)})`);
+      if (timed.has("gray")) f.push(`grayscale(${(0.2 * S("gray")).toFixed(2)})`);
+      if (timed.has("blur")) f.push(`blur(${(1.2 * S("blur")).toFixed(1)}px)`);
+      if (f.length) setS(el, "filter", f.join(" "));
+      if (timed.has("shrink")) setS(el, "scale", (1 - 0.08 * S("shrink")).toFixed(2));
+    }
+    // position
+    if (timed.has("closer")) {
+      let dx = 0, dy = -12 * S("closer");
+      if (sc) { dx = (sc.x - cc.x) * 0.07 * S("closer"); dy = (sc.y - cc.y) * 0.07 * S("closer"); }
+      [dx, dy] = nudge(cc, dx, dy);
+      setS(correct, "translate", `${dx}px ${dy}px`);
+    }
+    if (timed.has("separated")) for (const { el, c } of wr) {
+      let vx = c.x - cc.x, vy = c.y - cc.y; const len = Math.hypot(vx, vy);
+      if (len < 1) { vx = 0; vy = 1; } else { vx /= len; vy /= len; }
+      const [dx, dy] = nudge(c, vx * 14 * S("separated"), vy * 14 * S("separated"));
+      setS(el, "translate", `${dx}px ${dy}px`);
+    }
+    // pointing and modeling are drawn once the cards have finished moving
+    if (["hand", "arrow", "spotlight", "circle", "modeltap", "ghost"].some(id => timed.has(id))) { if (move) later(overlays, 460); else overlays(); }
+    if (opts.onShow) opts.onShow();
+  }
+  function overlays() {
+    const move = !calm();
+    (opts.layer || box.closest(".play") || document.body).appendChild(lay);
+    addEventListener("resize", onResize);
+    const mk = (cls, html) => { const d = document.createElement("div"); d.className = cls; if (html) d.innerHTML = html; lay.appendChild(d); return d; };
+    if (timed.has("spotlight")) {
+      const el = mk("pp-spot"), a = 0.2 + 0.12 * S("spotlight");
+      placers.push(() => { const c = rect(correct), r = Math.hypot(c.w, c.h) / 2 * 1.02; el.style.background = `radial-gradient(circle at ${c.x}px ${c.y}px, rgba(8,12,28,0) ${r}px, rgba(8,12,28,${a}) ${r * 1.4}px)`; });
+    }
+    if (timed.has("circle")) {
+      const el = mk("pp-pt"), sw = 2 + 1.5 * S("circle");
+      placers.push(first => {
+        const c = rect(correct), rx = c.w * 0.78, ry = c.h * 0.78, len = Math.round(2 * Math.PI * Math.sqrt((rx * rx + ry * ry) / 2)), draw = move && first;
+        el.style.left = (c.x - rx - sw) + "px"; el.style.top = (c.y - ry - sw) + "px";
+        el.innerHTML = `<svg width="${2 * rx + 2 * sw}" height="${2 * ry + 2 * sw}" style="overflow:visible"><ellipse class="${draw ? "pp-draw" : ""}" cx="${rx + sw}" cy="${ry + sw}" rx="${rx}" ry="${ry}" fill="none" style="stroke:var(--pr);stroke-width:${sw}px;stroke-linecap:round;stroke-dasharray:${len};stroke-dashoffset:${draw ? len : 0}"/></svg>`;
+      });
+    }
+    if (timed.has("hand")) {
+      const sz = 40 + 12 * S("hand"), el = mk("pp-pt" + (move ? " pp-bob" : ""));
+      el.style.fontSize = sz + "px"; el.style.lineHeight = "1"; el.style.transform = "translateX(-50%)";
+      placers.push(() => {
+        const c = rect(correct), below = c.b + sz * 0.7 < innerHeight;
+        el.textContent = below ? "👆" : "👇"; el.style.left = c.x + "px"; el.style.top = (below ? c.b - sz * 0.3 : c.t - sz * 0.85) + "px"; el.style.setProperty("--bob", below ? "-10px" : "10px");
+      });
+    }
+    if (timed.has("arrow")) {
+      const w = 36 + 12 * S("arrow"), h = w * 1.2;
+      const el = mk("pp-pt" + (move ? " pp-bob" : ""), `<svg viewBox="0 0 40 48" width="${w}" height="${h}" style="display:block;overflow:visible"><path d="M20 46 4 26h10V2h12v24h10z" style="fill:var(--pr);stroke:#1C2A4A;stroke-width:2.5px;stroke-linejoin:round"/></svg>`);
+      el.style.transform = "translateX(-50%)";
+      placers.push(() => {
+        const c = rect(correct), above = c.t - h * 0.9 > 4;
+        el.style.left = c.x + "px"; el.style.top = (above ? c.t - h * 0.9 : c.b - h * 0.1) + "px"; el.style.rotate = above ? "0deg" : "180deg"; el.style.setProperty("--bob", above ? "10px" : "-10px");
+      });
+    }
+    if (timed.has("modeltap")) {
+      const el = mk("pp-tap", `<div class="pp-ring"></div><div class="pp-fg">👆</div>`);
+      placers.push(() => { const c = rect(correct); el.style.left = c.x + "px"; el.style.top = c.y + "px"; });
+    }
+    placers.forEach(f => f(true));
+    if (timed.has("ghost")) ghost();
+  }
+  /* a faint copy of the sample (or, with no sample, of the answer) slides to the correct card, again and again until the student answers */
+  function ghost() {
+    if (!alive()) return;
+    const move = !calm(), cc = rect(correct), src = opts.sample || null;
+    const sr = src ? rect(src) : { x: cc.x, y: -cc.h / 2 - 20, w: cc.w, h: cc.h };
+    const g = (src || correct).cloneNode(true);
+    ["role", "tabindex", "aria-label", "data-c", "style"].forEach(a => g.removeAttribute(a));
+    g.className = "card"; g.setAttribute("aria-hidden", "true");
+    Object.assign(g.style, { position: "fixed", margin: "0", pointerEvents: "none", opacity: "0.65", width: sr.w + "px", height: sr.h + "px", left: (sr.x - sr.w / 2) + "px", top: (sr.y - sr.h / 2) + "px" });
+    lay.appendChild(g);
+    if (move) {
+      const dx = cc.x - sr.x, dy = cc.y - sr.y, k = cc.w / sr.w, dur = [2200, 1700, 1300, 950, 700][S("ghost") - 1], end = `translate(${dx}px,${dy}px) scale(${k})`;
+      const a = g.animate([{ transform: "translate(0px,0px) scale(1)", opacity: 0.65 }, { transform: end, opacity: 0.65, offset: dur / (dur + 700) }, { transform: end, opacity: 0 }], { duration: dur + 700, easing: "ease-in-out", fill: "forwards" });
+      anims.push(a); a.onfinish = () => { g.remove(); later(ghost, 1200); };
+    } else {
+      // reduced motion: no sliding, the copy just appears on the answer for a moment
+      Object.assign(g.style, { left: (cc.x - cc.w / 2) + "px", top: (cc.y - cc.h / 2) + "px", width: cc.w + "px", height: cc.h + "px" });
+      later(() => { g.remove(); later(ghost, 1500); }, 1500);
+    }
+  }
+  function start() {
+    if (st.started || st.stopped) return; st.started = true;
+    if (late && cfg.timing !== "wrong" && wrongs.length) {
+      st.late = true; st.ever = true;
+      wrongs.forEach(w => { setS(w, "visibility", "hidden"); setS(w, "pointerEvents", "none"); });
+      if (opts.onShow) opts.onShow();
+      later(revealLate, S("late") * 1000);
+    }
+    if (timed.size) { if (cfg.timing === "immediate") show(); else if (cfg.timing === "delay") later(show, cfg.delay * 1000); }
+  }
+  function stop() {
+    if (st.stopped) return; st.stopped = true;
+    timers.forEach(clearTimeout); anims.forEach(a => { try { a.cancel(); } catch {} });
+    removeEventListener("resize", onResize); lay.remove();
+    undo.reverse().forEach(f => f());
+    cards.forEach(c => c.classList.remove("pp"));
+  }
+  return { start, show, stop, isShowing: () => (st.shown && timed.size > 0) || st.late, everShown: () => st.ever };
+}
+/* "Try it" in the card-set editor: one prompt on a practice trial */
+function prPreview(id, p) {
+  const def = PR_GROUPS.flatMap(g => g[1]).find(x => x[0] === id); if (!def) return;
+  const cfg = prCfg(p); cfg.on = [id]; cfg.timing = "immediate";
+  const v = document.createElement("div"); v.className = "veil";
+  v.innerHTML = `<div class="panel stack" style="width:min(640px,96vw)"><h3>${esc(def[2])}</h3><p class="meta">${esc(def[3])}</p>
+    <div class="trial" style="min-height:430px"><div class="sample"><div class="card big"><div class="txt huge">🐶</div></div></div>
+      <div class="cards sp-medium n3" id="ppdemo">${["🐱", "🐶", "🐸"].map((e, i) => `<div class="card" data-c="${i}"><div class="txt huge">${e}</div></div>`).join("")}</div></div>
+    <div class="row"><button class="btn" data-x="again">Replay</button><button class="btn primary" data-x="close">Done</button></div></div>`;
+  document.body.appendChild(v);
+  let pr = null;
+  const run = () => {
+    if (pr) pr.stop();
+    const box = v.querySelector("#ppdemo");
+    pr = makePrompter(box, cfg, { correct: box.querySelector('[data-c="1"]'), sample: v.querySelector(".sample .card.big"), layer: v });
+    pr.start();
+  };
+  v.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "again") run(); else { if (pr) pr.stop(); v.remove(); } });
+  run();
+}
+
 /* you score it: imitation shows text directions for you (no pictures); tact shows one picture */
 async function renderYouScore(P, st, p, T) {
   const ty = typeOf(p), cue = cueOf(p);
@@ -872,7 +1153,7 @@ function saveSession(P) {
   if (P.savedAt) return;
   const st = DB.students[P.st];
   const scored = P.res.filter(r => !r.e);
-  const entry = { at: Date.now(), prog: P.p.id, name: P.p.name, type: typeOf(P.p), rel: P.p.rel, array: youScore(P.p) ? 0 : P.p.array, first: scored.filter(r => r.c).length, total: scored.length, errorless: P.res.length - scored.length, trials: P.res.map(r => Object.assign(r.e ? { t: r.t, c: r.c ? 1 : 0, e: 1 } : { t: r.t, c: r.c ? 1 : 0 }, r.pk ? { pk: r.pk } : {})) };
+  const entry = { at: Date.now(), prog: P.p.id, name: P.p.name, type: typeOf(P.p), rel: P.p.rel, array: youScore(P.p) ? 0 : P.p.array, first: scored.filter(r => r.c).length, total: scored.length, errorless: P.res.length - scored.length, trials: P.res.map(r => Object.assign(r.e ? { t: r.t, c: r.c ? 1 : 0, e: 1 } : { t: r.t, c: r.c ? 1 : 0 }, r.pk ? { pk: r.pk } : {}, r.pr ? { pr: r.pr, pt: r.pt, pa: r.pa ? 1 : 0, ps: r.ps ? 1 : 0 } : {})) };
   if (P.prompted) entry.prompted = true;
   if (P.group) entry.group = P.group;
   if (P.rf) { entry.reinf = P.rf.delivered; entry.schedule = rfLabel(P.rcfg); }
@@ -890,7 +1171,7 @@ function targetStats(st, p) {
   const out = {};
   for (const h of (st.history || []).filter(h => h.prog === p.id && !h.prompted)) {
     const per = {};
-    for (const r of h.trials || []) { if (r.e) continue; per[r.t] = per[r.t] || [0, 0]; per[r.t][1]++; if (r.c) per[r.t][0]++; }
+    for (const r of h.trials || []) { if (r.e || r.pa) continue; per[r.t] = per[r.t] || [0, 0]; per[r.t][1]++; if (r.c) per[r.t][0]++; } // errorless and prompted trials don't count toward mastery
     for (const [t, [c, n]] of Object.entries(per)) (out[t] = out[t] || []).push({ at: h.at, pct: Math.round(100 * c / n), c, n });
   }
   return out;
@@ -960,9 +1241,10 @@ function renderProgress() {
   S.gf = S.gf || {};
   /* one point per session: whole card set, or one target */
   const points = (L, tgt) => L.map(h => {
-    if (!tgt) return h.total ? { at: h.at, v: pct(h), pr: !!h.prompted, ar: h.array, d: `${h.first} of ${h.total}` } : null;
-    let c = 0, n = 0; for (const r of h.trials || []) if (r.t === tgt && !r.e) { n++; if (r.c) c++; }
-    return n ? { at: h.at, v: Math.round(100 * c / n), pr: !!h.prompted, ar: h.array, d: `${c} of ${n}` } : null;
+    // a point is open (prompted) when the teacher marked the session prompted or any of its trials had a prompt showing
+    if (!tgt) return h.total ? { at: h.at, v: pct(h), pr: !!h.prompted || (h.trials || []).some(r => r.pa), ar: h.array, d: `${h.first} of ${h.total}` } : null;
+    let c = 0, n = 0, pa = false; for (const r of h.trials || []) if (r.t === tgt && !r.e) { n++; if (r.c) c++; if (r.pa) pa = true; }
+    return n ? { at: h.at, v: Math.round(100 * c / n), pr: !!h.prompted || pa, ar: h.array, d: `${c} of ${n}` } : null;
   }).filter(Boolean);
   /* line graph: sessions across, percent up; dashed criterion line; phase lines when the array size changes */
   const graph = (p, pts, title) => {
@@ -1027,8 +1309,8 @@ function renderProgress() {
     if (b.dataset.a === "printone") { document.querySelectorAll(".gpanel").forEach(el => el.classList.toggle("printme", el.dataset.gp === b.dataset.p)); document.body.classList.add("print-one"); window.print(); setTimeout(() => document.body.classList.remove("print-one"), 500); }
     if (b.dataset.a === "unmaster") { const p = st.programs.find(x => x.id === b.dataset.p); p.mastered = (p.mastered || []).filter(x => x !== b.dataset.t); (p.reset = p.reset || {})[b.dataset.t] = Date.now(); p.updatedAt = Date.now(); persist(); render(); }
     if (b.dataset.a === "copy") {
-      const rows = [["Student", "Date", "Card set", "Relationship", "Array", "Trial", "Target", "Correct", "Prompted", "Reinforcers", "Schedule"]];
-      for (const h of hist) (h.trials || []).forEach((r, i) => rows.push([st.name, new Date(h.at).toLocaleDateString(), h.name, progLabel(h), ["imitation", "tact"].includes(h.type) ? "" : h.array, i + 1, r.t, r.c ? "yes" : "no", h.prompted ? "yes" : "no", h.reinf ?? "", h.schedule || ""]));
+      const rows = [["Student", "Date", "Card set", "Relationship", "Array", "Trial", "Target", "Correct", "Prompted", "Reinforcers", "Schedule", "Prompt showing at first touch", "Prompts", "Prompt timing"]];
+      for (const h of hist) (h.trials || []).forEach((r, i) => rows.push([st.name, new Date(h.at).toLocaleDateString(), h.name, progLabel(h), ["imitation", "tact"].includes(h.type) ? "" : h.array, i + 1, r.t, r.c ? "yes" : "no", h.prompted ? "yes" : "no", h.reinf ?? "", h.schedule || "", r.pr ? (r.pa ? "yes" : r.ps ? "after first touch" : "no") : "", r.pr || "", r.pr ? prWhen(r.pt) : ""]));
       const tsv = rows.map(r => r.join("\t")).join("\n");
       try { await navigator.clipboard.writeText(tsv); b.textContent = "Copied. Paste into a spreadsheet"; } catch { const ta = document.getElementById("pdata"); ta.style.display = "block"; ta.value = tsv; ta.select(); b.textContent = "Select all below and copy"; }
     }

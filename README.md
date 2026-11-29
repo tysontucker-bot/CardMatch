@@ -8,6 +8,7 @@ Cardmaker matching cards, done on the iPad, with data.
 - Pictures from ARASAAC or Global Symbols (enter your Global Symbols key in Settings; it is saved only on the iPad, never in these files).
 - Data: first-try accuracy per session and per target, prompted sessions, errorless trials, mastery criterion per card set, copy to a spreadsheet.
 - Reinforcement: sparkles, bubbles, draw, numbers, letters, on FR, VR, FI, VI or end-of-session schedules.
+- Prompts: each card set can check prompts (on the correct card, on the wrong cards, position, pointing, model), each with a strength slider where it fits. They show immediately, after a 1-10 second delay, or only after a wrong answer. A trial is prompted when a prompt was showing at the student's first touch, so a correct tap before a delayed prompt appears counts as independent. Prompted trials don't count toward mastery and show as open dots on the graph. The prompts and timing are saved with each trial and included in Copy data. Moving prompts hold still when Reduce Motion is on.
 - Hold the lock in the corner for 3 seconds to leave a session.
 
 ## Sync between devices
