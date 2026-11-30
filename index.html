@@ -370,8 +370,12 @@ function pickDistractors(pool, target, needed, rules) {
 /* build one session of trials for a program */
 function buildTrials(p) {
   const ty = typeOf(p), rel = relFor(p), T = parseTargets(p.targets);
-  const live = T.filter(t => !(p.mastered || []).includes(t.left) || p.includeMastered);
-  const use = live.length ? live : T;
+  const isM = t => (p.mastered || []).includes(t.left);
+  const live = T.filter(t => !isM(t) || p.includeMastered);
+  /* if mastering has left only a couple of targets, mix mastered ones back in as review
+     so a session never turns into the same one or two questions over and over */
+  const minDistinct = Math.min(T.length, Math.max(3, youScore(p) ? 3 : (p.array || 3)));
+  const use = live.length >= minDistinct ? live : live.concat(shuffle(T.filter(isM)).slice(0, minDistinct - live.length));
   if (!use.length) return [];
   const n = Math.max(1, Math.min(60, p.trials || 10));
   let order = [];
@@ -490,7 +494,7 @@ function renderHome() {
     </div>
     <div class="stack" style="margin-top:14px">
       ${(st.programs || []).length ? st.programs.map(p => { const T = parseTargets(p.targets); const last = (st.history || []).filter(h => h.prog === p.id).slice(-1)[0];
-        return `<div class="panel prog"><div><h3>${esc(p.name)}</h3><p class="meta">${esc(progLabel(p))}, ${youScore(p) ? "" : `array of ${p.array}, `}${p.trials} trials, ${T.length} target${T.length === 1 ? "" : "s"}${(p.mastered || []).length ? `, ${p.mastered.length} mastered` : ""}${last ? `. Last: ${fmtDate(last.at)}, ${last.first} of ${last.total}` : ""}</p></div>
+        return `<div class="panel prog"><div><h3>${esc(p.name)}</h3><p class="meta">${esc(progLabel(p))}, ${youScore(p) ? "" : `array of ${p.array}, `}${p.trials} trials, ${T.length} target${T.length === 1 ? "" : "s"}${(p.mastered || []).length ? `, ${p.mastered.length} mastered` : ""}${!p.includeMastered && (p.mastered || []).length && T.length - p.mastered.length < 3 ? ` <strong>(only ${T.length - p.mastered.length} left to teach; mastered ones are mixed in as review. Add new targets.)</strong>` : ""}${last ? `. Last: ${fmtDate(last.at)}, ${last.first} of ${last.total}` : ""}</p></div>
           <div class="row"><button class="btn primary" data-a="play" data-p="${esc(p.id)}">Play</button><button class="btn" data-a="editprog" data-p="${esc(p.id)}">Edit</button><button class="btn quiet" data-a="copyprog" data-p="${esc(p.id)}">Copy to…</button><button class="btn quiet danger" data-a="delprog" data-p="${esc(p.id)}">Delete</button></div></div>`; }).join("")
       : `<div class="panel" style="text-align:center;color:var(--muted)">No card sets yet. Tap “+ New card set.”</div>`}
       <div class="panel meta">To leave a session, press and hold the lock in the corner for 3 seconds. Data is saved on this iPad; use Settings and backup to move it to another iPad or share with your aide.</div>
@@ -663,7 +667,7 @@ async function renderPlay() {
     app.innerHTML = `<div class="wrap stack"><h1>${esc(p.name)}</h1><p class="sub" style="font-size:1.15rem">${esc(st.name)}: ${first} of ${P.res.length} correct on the first try${P.res.length ? ` (${Math.round(100 * first / P.res.length)}%)` : ""}.</p>
       <label class="toggle"><input type="checkbox" id="sprompt" ${P.prompted ? "checked" : ""}> I prompted during this session</label>
       <div class="panel overflow"><table><thead><tr><th>Trial</th><th>Target</th><th>Result</th></tr></thead><tbody>${P.res.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.t)}</td><td>${r.c ? `<span class="yes">Correct</span>` : `<span class="no">Incorrect</span>`}</td></tr>`).join("")}</tbody></table></div>
-      ${P.newMastered && P.newMastered.length ? `<div class="panel"><strong>🎉 Mastered:</strong> ${P.newMastered.map(esc).join(", ")}. They'll stop showing up unless you turn on “Keep practicing mastered targets.”</div>` : ""}
+      ${P.newMastered && P.newMastered.length ? `<div class="panel"><strong>🎉 Mastered:</strong> ${P.newMastered.map(esc).join(", ")}. They'll stop showing up unless you turn on “Keep practicing mastered targets” (or only come back as review when fewer than 3 targets are left).</div>` : ""}
       <div class="row"><button class="btn primary" id="again">Run again</button><button class="btn" id="home">Back to students</button></div></div>`;
     document.getElementById("sprompt").onchange = e => { P.prompted = e.target.checked; const h = (st.history || []).find(x => x.at === P.savedAt); if (h) { h.prompted = P.prompted; h.editedAt = Date.now(); persist(); } };
     document.getElementById("again").onclick = () => startPlay(st, p.id);
